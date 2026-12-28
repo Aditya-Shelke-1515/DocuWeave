@@ -20,7 +20,7 @@ class Settings(BaseSettings):
     chunk_size: int = 600
     chunk_overlap: int = 100
     retrieval_candidates: int = 20
-    retrieval_top_k: int = 5
+    retrieval_top_k: int = 6
     enable_kafka: bool = True
 
 @lru_cache

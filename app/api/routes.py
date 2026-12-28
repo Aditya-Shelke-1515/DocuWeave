@@ -38,11 +38,43 @@ def document_status(document_id: str,db: Session=Depends(get_db)):
     return {"document_id":doc.id,"filename":doc.filename,"status":doc.status,"error_message":doc.error_message,"created_at":doc.created_at}
 class QueryRequest(BaseModel): question: str=Field(min_length=3,max_length=4000)
 @router.post("/query")
-def ask(payload: QueryRequest,db: Session=Depends(get_db)):
+def ask(payload: QueryRequest, db: Session = Depends(get_db)):
     try:
+        import re
         from app.agents.graph import build_graph
-        result=build_graph(db).invoke({"question":payload.question})
-        return {"answer":result.get("verified_answer",result.get("draft","")),"sources":[{"document_id":x["document_id"],"page_number":x.get("page_number"),"chunk_id":x["id"],"reranker_score":x.get("reranker_score")} for x in result.get("context",[])]}
-    except Exception as exc: raise HTTPException(500,f"Question answering failed: {exc}")
+
+        result = build_graph(db).invoke({"question": payload.question})
+
+        answer = result.get("verified_answer", result.get("draft", ""))
+
+        citations = set(
+            re.findall(
+                r"\[Document ([0-9a-f-]+), page (\d+)\]",
+                answer,
+                re.IGNORECASE
+            )
+        )
+
+        sources = [
+            {
+                "document_id": x["document_id"],
+                "page_number": x.get("page_number"),
+                "chunk_id": x["id"],
+                "reranker_score": x.get("reranker_score")
+            }
+            for x in result.get("context", [])
+            if (
+                x["document_id"],
+                str(x.get("page_number"))
+            ) in citations
+        ]
+
+        return {
+            "answer": answer,
+            "sources": sources
+        }
+
+    except Exception as exc:
+        raise HTTPException(500, f"Question answering failed: {exc}")
 @router.get("/health")
 def health(): return {"status":"ok","service":settings.app_name}
